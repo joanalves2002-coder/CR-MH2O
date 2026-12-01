@@ -133,7 +133,7 @@ def _mots_majuscules(texte: str) -> list:
     return re.findall(r'\b[A-Z]{2,}\b', texte)
 
 
-def _ajouter_point(para_parent, texte: str, couleur: RGBColor):
+def _ajouter_point(para_parent, texte: str, couleur):
     """Ajoute un nouveau paragraphe juste après para_parent avec le texte coloré.
 
     Les mots entièrement en majuscules (entreprises) sont mis en gras.
@@ -189,13 +189,13 @@ def generer_cr(
     """Génère un nouveau CR Word en partant du CR précédent.
 
     ajouts : liste de {'section_index': int, 'textes': [str]}
-    couleur : chaîne hex '#RRGGBB' ou RGBColor ; None → bleu MH2O
+    couleur : chaîne hex '#RRGGBB' ou tuple (r,g,b) ; None → bleu MH2O
 
     Retourne (bytes_docx, bilan_dict).
     """
     if couleur is None:
         rgb = BLEU_MH2O
-    elif isinstance(couleur, RGBColor):
+    elif isinstance(couleur, tuple):
         rgb = couleur
     else:
         rgb = _hex_to_rgb(str(couleur))
