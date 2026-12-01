@@ -54,7 +54,7 @@ etat.setdefault("utilisateur", None)
 etat.setdefault("page", "chantiers")
 etat.setdefault("chantier_id", None)
 etat.setdefault("ajouts", [])  # points en attente pour le nouveau CR
-etat.setdefault("proposition", None)
+etat.setdefault("propositions", [])  # liste de {'section_index', 'texte'}
 
 
 def aller(page, chantier_id=None):
@@ -195,7 +195,7 @@ def page_chantier():
     if droit == "redaction" and crs:
         if d.button(f"+ Nouveau CR (n°{crs[0]['numero'] + 1})", type="primary", use_container_width=True):
             etat.ajouts = []
-            etat.proposition = None
+            etat.propositions = []
             aller("nouveau_cr", cid)
 
     onglets = ["Comptes rendus", "Équipe"] + (["Importer un CR existant"] if droit == "redaction" else [])
@@ -294,48 +294,66 @@ def page_nouveau_cr():
         return
 
     date_reu = st.date_input("Date de la réunion", value=date.today(), format="DD/MM/YYYY")
-    gauche, droite = st.columns(2)
 
-    with gauche:
-        with st.container(border=True):
-            st.subheader("1. Notes de réunion")
-            libelles = [("— " * (s["niveau"] - 1) if s["niveau"] < 9 else "") + s["titre"] for s in sections]
-            idx = st.selectbox("Section du CR", range(len(sections)), format_func=lambda i: libelles[i])
-            notes = st.text_area("Notes brutes", height=180,
-                                 placeholder="ex. : plans exe pas reçus, relancer, attendu sem pro",
-                                 help="Astuce dictée : sous Windows, appuyez sur Windows + H pour dicter vos notes.")
-            st.caption("🎤 Pour dicter : Windows + H (Windows) ou touche Fn deux fois (Mac). "
-                       "Ne saisissez ni montants ni données personnelles.")
-            if st.button("Reformuler avec l'IA", type="primary", use_container_width=True, disabled=not notes.strip()):
-                with st.spinner("Reformulation en cours…"):
-                    try:
-                        points = ia.reformuler(notes, sections[idx]["titre"])
-                        etat.proposition = {"section_index": idx, "texte": "\n".join(points)}
-                    except Exception as e:
-                        st.error(f"L'IA n'a pas répondu : {e}")
+    with st.container(border=True):
+        st.subheader("1. Notes de réunion")
+        notes = st.text_area("Notes brutes (toutes sections confondues)", height=220,
+                             placeholder="ex. :\nASCENSEUR (OTIS)\nOTIS va transmettre les plans cette semaine\n\nGO (ROC)\nAvancement pas bougé depuis la semaine dernière\nEffectifs : 5 ROC 27 AHT",
+                             help="Astuce dictée : sous Windows, appuyez sur Windows + H pour dicter vos notes.")
+        st.caption("🎤 Pour dicter : Windows + H (Windows) ou touche Fn deux fois (Mac). "
+                   "Ne saisissez ni montants ni données personnelles.")
+        if st.button("Reformuler avec l'IA", type="primary", use_container_width=True, disabled=not notes.strip()):
+            with st.spinner("Reformulation en cours — l'IA répartit les points dans les bonnes sections…"):
+                try:
+                    resultats = ia.reformuler_avec_sections(notes, sections)
+                    etat.propositions = resultats
+                except Exception as e:
+                    st.error(f"L'IA n'a pas répondu : {e}")
 
-    with droite:
-        with st.container(border=True):
-            st.subheader("2. Relecture")
-            prop = etat.proposition
-            if not prop:
-                st.caption("Saisissez vos notes puis cliquez sur « Reformuler avec l'IA ».")
-            else:
-                st.caption(f"Section : **{sections[prop['section_index']]['titre']}** — un point par ligne, modifiable.")
-                texte = st.text_area("Texte proposé", value=prop["texte"], height=180, key=f"prop_{hash(prop['texte'])}")
-                st.warning("Texte proposé par l'IA : relisez-le. Vous restez responsable du contenu.")
-                if st.button("Ajouter au CR", type="primary", use_container_width=True):
-                    etat.ajouts.append({"section_index": prop["section_index"],
-                                        "textes": [l for l in texte.splitlines() if l.strip()]})
-                    etat.proposition = None
-                    st.rerun()
+    # ── Relecture des propositions par section ────────────────────────────────
+    if etat.propositions:
+        st.subheader("2. Relecture par section")
+        st.warning("Texte proposé par l'IA : relisez-le. Vous restez responsable du contenu.")
 
+        # Regrouper par section
+        from collections import defaultdict
+        par_section = defaultdict(list)
+        for p in etat.propositions:
+            par_section[p["section_index"]].append(p["texte"])
+
+        # Afficher une zone éditable par section
+        propositions_editees = {}
+        for idx, textes in par_section.items():
+            titre_section = next((s["titre"] for s in sections if s["index"] == idx), f"Section {idx}")
+            st.markdown(f"**{titre_section}**")
+            texte_edite = st.text_area(
+                f"Points pour « {titre_section} »",
+                value="\n".join(textes),
+                height=120,
+                key=f"edit_section_{idx}"
+            )
+            propositions_editees[idx] = texte_edite
+
+        col1, col2 = st.columns(2)
+        if col1.button("✅ Ajouter tous les points au CR", type="primary", use_container_width=True):
+            for idx, texte in propositions_editees.items():
+                lignes = [l.strip() for l in texte.splitlines() if l.strip()]
+                if lignes:
+                    etat.ajouts.append({"section_index": idx, "textes": lignes})
+            etat.propositions = []
+            st.rerun()
+        if col2.button("🗑️ Annuler", use_container_width=True):
+            etat.propositions = []
+            st.rerun()
+
+    # ── Points ajoutés ────────────────────────────────────────────────────────
     st.subheader("3. Points ajoutés au CR")
     if not etat.ajouts:
         st.caption("Aucun point pour l'instant.")
     for i, a in enumerate(etat.ajouts):
         with st.container(border=True):
-            st.markdown(f"**{sections[a['section_index']]['titre']}**")
+            titre_section = next((s["titre"] for s in sections if s["index"] == a["section_index"]), f"Section {a['section_index']}")
+            st.markdown(f"**{titre_section}**")
             for t in a["textes"]:
                 st.write(f"• {t}")
             if st.button("Retirer", key=f"retirer_{i}"):
