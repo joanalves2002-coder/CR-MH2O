@@ -6,18 +6,18 @@ from copy import deepcopy
 from docx import Document
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
-from docx.shared import Pt, RGBColor
+from docx.shared import Pt
 
 
-# ── Couleurs ──────────────────────────────────────────────────────────────────
-BLEU_MH2O = RGBColor(0x0D, 0x1F, 0x3C)   # couleur texte standard MH2O
-NOIR = RGBColor(0x00, 0x00, 0x00)
+# ── Couleurs (stockées en tuple R,G,B pour éviter les attributs RGBColor) ─────
+BLEU_MH2O = (0x0D, 0x1F, 0x3C)   # couleur texte standard MH2O
+NOIR = (0x00, 0x00, 0x00)
 
 
 def _hex_to_rgb(hex_str):
-    """Convertit '#RRGGBB' ou 'RRGGBB' en RGBColor."""
-    h = hex_str.lstrip("#")
-    return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    """Convertit '#RRGGBB' ou 'RRGGBB' en tuple (r, g, b)."""
+    h = str(hex_str).lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
 def _run_color(run):
@@ -58,8 +58,9 @@ def _is_blue_run(run):
         return False
 
 
-def _set_run_color(run, color: RGBColor):
-    """Applique une couleur à un run existant."""
+def _set_run_color(run, color):
+    """Applique une couleur (tuple r,g,b) à un run existant."""
+    r, g, b = color
     rpr = run._r.find(qn("w:rPr"))
     if rpr is None:
         rpr = OxmlElement("w:rPr")
@@ -68,7 +69,7 @@ def _set_run_color(run, color: RGBColor):
     if color_el is None:
         color_el = OxmlElement("w:color")
         rpr.append(color_el)
-    color_el.set(qn("w:val"), f"{color.red:02X}{color.green:02X}{color.blue:02X}")
+    color_el.set(qn("w:val"), f"{r:02X}{g:02X}{b:02X}")
 
 
 def _bleuir_vers_noir(doc):
@@ -154,7 +155,8 @@ def _ajouter_point(para_parent, texte: str, couleur: RGBColor):
 
         # Couleur
         color_el = OxmlElement("w:color")
-        color_el.set(qn("w:val"), f"{couleur.red:02X}{couleur.green:02X}{couleur.blue:02X}")
+        rv, gv, bv = couleur
+        color_el.set(qn("w:val"), f"{rv:02X}{gv:02X}{bv:02X}")
         rpr_el.append(color_el)
 
         # Gras pour les mots en majuscules (entreprises)
