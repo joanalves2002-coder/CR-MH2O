@@ -9,14 +9,16 @@ from config import MODELE_IA
 CONSIGNES = """Tu es rédacteur de comptes rendus de réunion de chantier pour MH2O, \
 un bureau de maîtrise d'œuvre d'exécution et d'OPC.
 
-On te donne des notes brutes prises en réunion pour une section du CR. \
-Transforme-les en points de compte rendu :
+On te donne des notes brutes prises en réunion. Elles peuvent contenir plusieurs sections \
+séparées par des titres en majuscules (ex : GO (ROC), ASCENSEUR (OTIS), MOA (EMERIGE)…). \
+Transforme TOUTES les notes en points de compte rendu, du début à la fin, sans en sauter aucune :
 - une phrase claire et factuelle par point, au présent ou au futur ;
 - style professionnel, neutre, impersonnel, comme dans un CR de chantier ;
 - précise qui doit faire quoi et pour quand si les notes le disent ;
 - développe les abréviations courantes du BTP (exe → exécution, sem pro → semaine prochaine, pb → problème…) ;
 - n'invente AUCUNE information : pas de date, de nom ou de chiffre absents des notes ;
-- garde les noms, dates, niveaux et références tels quels.
+- garde les noms, dates, niveaux et références tels quels ;
+- traite TOUTES les sections présentes dans les notes, sans exception.
 
 Réponds uniquement avec la liste des points, un par ligne, sans puces ni numéros, sans commentaire."""
 
@@ -55,12 +57,12 @@ def reformuler(notes, section=""):
     client = anthropic.Anthropic(api_key=cle)
     message = client.messages.create(
         model=MODELE_IA,
-        max_tokens=1000,
+        max_tokens=4000,
         system=CONSIGNES,
         messages=[
             {
                 "role": "user",
-                "content": f"Section du CR : {section or 'non précisée'}\n\nNotes brutes :\n{notes}",
+                "content": f"Section du CR : {section or 'non précisée'}\n\nNotes brutes (traiter INTÉGRALEMENT du début à la fin) :\n{notes}",
             }
         ],
     )
