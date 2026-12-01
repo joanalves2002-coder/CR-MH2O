@@ -38,12 +38,24 @@ def _run_color(run):
 
 
 def _is_blue_run(run):
-    """True si le run a une couleur bleue (proche de BLEU_MH2O ou toute autre teinte bleue)."""
-    c = _run_color(run)
-    if c is None:
+    """True si le run a une couleur bleue (toute teinte où B > R et B > G)."""
+    rpr = run._r.find(qn("w:rPr"))
+    if rpr is None:
         return False
-    # Considère comme "bleu" tout run dont le canal bleu > rouge et > vert
-    return c.blue > c.red and c.blue > c.green
+    color_el = rpr.find(qn("w:color"))
+    if color_el is None:
+        return False
+    val = color_el.get(qn("w:val"))
+    if not val or val.lower() == "auto":
+        return False
+    try:
+        h = val.lstrip("#")
+        r = int(h[0:2], 16)
+        g = int(h[2:4], 16)
+        b = int(h[4:6], 16)
+        return b > r and b > g
+    except (ValueError, IndexError):
+        return False
 
 
 def _set_run_color(run, color: RGBColor):
